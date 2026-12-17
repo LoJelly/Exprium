@@ -8,17 +8,17 @@
 
 static int init_predefined_values(exprium_context *context)
 {
-	dynmaps_init(&context->constants);
-	if(context->constants.alloc_failure)
+	dynmaps_init(&context->variables);
+	if(context->variables.alloc_failure)
 	{
-		vl_log(context->logger, VL_ERROR, "Failed to allocate memory for constants registry in exprium_context!\n");
+		vl_log(context->logger, VL_ERROR, "Failed to allocate memory for variables registry in exprium_context!\n");
 		return 0;
 	}
 
 	dynmaps_init(&context->simple_functions);
 	if(context->simple_functions.alloc_failure)
 	{
-		dynmaps_free_strkey(&context->constants);
+		dynmaps_free_strkey(&context->variables);
 		vl_log(context->logger, VL_ERROR, "Failed to allocate memory for simple functions registry in exprium_context!\n");
 		return 0;
 	}
@@ -26,36 +26,36 @@ static int init_predefined_values(exprium_context *context)
 	dynmaps_init(&context->advanced_functions);
 	if(context->advanced_functions.alloc_failure)
 	{
-		dynmaps_free_strkey(&context->constants);
+		dynmaps_free_strkey(&context->variables);
 		dynmaps_free_strkey(&context->simple_functions);
 		vl_log(context->logger, VL_ERROR, "Failed to allocate memory for advanced functions registry in exprium_context!\n");
 		return 0;
 	}
 
-	// define constants
-	if(!exprium_define_constant(context, "E", M_E))
+	// define some variables (these are constants)
+	if(!exprium_define_variable(context, "E", M_E))
 		return 0;
-	if(!exprium_define_constant(context, "PI", M_PI))
+	if(!exprium_define_variable(context, "PI", M_PI))
 		return 0;
-	if(!exprium_define_constant(context, "INFINITY", INFINITY))
+	if(!exprium_define_variable(context, "INFINITY", INFINITY))
 		return 0;
-	if(!exprium_define_constant(context, "NAN", NAN))
+	if(!exprium_define_variable(context, "NAN", NAN))
 		return 0;
-	if(!exprium_define_constant(context, "INT_MAX", INT_MAX))
+	if(!exprium_define_variable(context, "INT_MAX", INT_MAX))
 		return 0;
-	if(!exprium_define_constant(context, "UINT_MAX", UINT_MAX))
+	if(!exprium_define_variable(context, "UINT_MAX", UINT_MAX))
 		return 0;
-	if(!exprium_define_constant(context, "FLOAT_MAX", FLT_MAX))
+	if(!exprium_define_variable(context, "FLOAT_MAX", FLT_MAX))
 		return 0;
-	if(!exprium_define_constant(context, "DOUBLE_MAX", DBL_MAX))
+	if(!exprium_define_variable(context, "DOUBLE_MAX", DBL_MAX))
 		return 0;
-	if(!exprium_define_constant(context, "INT_MIN", INT_MIN))
+	if(!exprium_define_variable(context, "INT_MIN", INT_MIN))
 		return 0;
-	if(!exprium_define_constant(context, "UINT_MIN", 0))
+	if(!exprium_define_variable(context, "UINT_MIN", 0))
 		return 0;
-	if(!exprium_define_constant(context, "FLOAT_MIN", FLT_MIN))
+	if(!exprium_define_variable(context, "FLOAT_MIN", FLT_MIN))
 		return 0;
-	if(!exprium_define_constant(context, "DOUBLE_MIN", DBL_MIN))
+	if(!exprium_define_variable(context, "DOUBLE_MIN", DBL_MIN))
 		return 0;
 
 	// define simple functions
@@ -90,6 +90,8 @@ static int init_predefined_values(exprium_context *context)
 	if(!exprium_define_advanced_function(context, "dist", EXPRIUM_DOUBLE, 4, exprium_dist))
 		return 0;
 	if(!exprium_define_advanced_function(context, "log", EXPRIUM_DOUBLE, 2, exprium_log))
+		return 0;
+	if(!exprium_define_advanced_function(context, "mod", EXPRIUM_DOUBLE, 2, exprium_mod))
 		return 0;
 
 	return 1;
@@ -151,7 +153,7 @@ void exprium_destroy(exprium_context *context)
 	if(!context)
 		return;
 
-	dynmaps_free_strkey(&context->constants);
+	dynmaps_free_strkey(&context->variables);
 	dynmaps_free_strkey(&context->simple_functions);
 	dynmaps_free_strkey(&context->advanced_functions);
 
@@ -247,16 +249,23 @@ double exprium_log(double *values, size_t num_values)
 
 	return log(x) / log(base);
 }
+double exprium_mod(double *values, size_t num_values)
+{
+	if(num_values != 2)
+		return 0.0;
 
-int exprium_define_constant(exprium_context *context, const char *name, double value)
+	return fmod(values[0], values[1]);
+}
+
+int exprium_define_variable(exprium_context *context, const char *name, double value)
 {
 	if(!context)
 		return 0;
 
-	dynmaps_set_strkey(&context->constants, name, value);
-	if(context->constants.alloc_failure)
+	dynmaps_set_strkey(&context->variables, name, value);
+	if(context->variables.alloc_failure)
 	{
-		vl_log(context->logger, VL_ERROR, "Failed to define constant: '%s'. An allocation error occurred!\n", name);
+		vl_log(context->logger, VL_ERROR, "Failed to define variable: '%s'. An allocation error occurred!\n", name);
 		return 0;
 	}
 
@@ -401,6 +410,8 @@ static int parse_factor(exprium_context *context, const char **expr, double *out
 	// TODO check for is_string(*expr)?
 
 	// first, find any wrapped expressions
+	const char *start = *expr;
+
 	char c = peek_char(expr);
 	if(c == '(')
 	{
@@ -430,7 +441,7 @@ static int parse_factor(exprium_context *context, const char **expr, double *out
 		return 1;
 	}
 
-	// see if user provided a function or constant
+	// see if user provided a function or variable
 	if(isalpha(c))
 	{
 		// copy the value the user typed (TODO use 256 or malloc?)
@@ -441,16 +452,16 @@ static int parse_factor(exprium_context *context, const char **expr, double *out
 			value[i++] = *(*expr)++;
 		value[i] = '\0';
 
-		// now 'value' holds the exact function name or constant the user typed out, now it has to be matched
+		// now 'value' holds the exact function name or variable the user typed out, now it has to be matched
 
 		// TODO this is where snaky_strings tried to parse it as an attribute
 
-		// determine if it was a constant
-		for(size_t i = 0; i < context->constants.size; ++i)
+		// determine if it was a variable
+		for(size_t i = 0; i < context->variables.size; ++i)
 		{
-			if(strcmp(value, context->constants.keys[i]) == 0)
+			if(strcmp(value, context->variables.keys[i]) == 0)
 			{
-				*out_result = context->constants.values[i];
+				*out_result = context->variables.values[i];
 				return 1;
 			}
 		}
@@ -645,6 +656,7 @@ static int parse_factor(exprium_context *context, const char **expr, double *out
 		}
 	}
 
+	vl_log(context->logger, VL_ERROR, "Failed to parse expression: '%s'!\n", start);
 	return 0;
 }
 static int parse_terms(exprium_context *context, const char **expr, double *out_result)

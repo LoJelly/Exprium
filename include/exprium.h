@@ -93,22 +93,24 @@ typedef struct exprium_function
 } exprium_function;
 
 /**
-  A map of constants.
+  A map of variables.
 */
-typedef struct exprium_constants_map
+typedef struct exprium_variables_map
 {
 	/**
-	  The keys are the names of the constants.
+	  The keys are the names of the variables.
 	*/
 	char **keys;
 	/**
-	  The values are the evaluations of the constants.
+	  The values are the evaluations of the variables.
 
-	  For example, PI could have a value of 3.14.
+	  For example, a variable called 'x' could have a
+	  value of 10.0, while another variable called
+	  'PI' could have a value of 3.14.
 	*/
 	double *values;
 	/**
-	  The number of constants registered.
+	  The number of variables registered.
 	*/
 	size_t size;
 	/**
@@ -120,7 +122,7 @@ typedef struct exprium_constants_map
 	  for this map.
 	*/
 	bool alloc_failure;
-} exprium_constants_map;
+} exprium_variables_map;
 
 /**
   A map of functions.
@@ -160,9 +162,9 @@ typedef struct exprium_functions_map
 typedef struct exprium_context
 {
 	/**
-	  The map of constants in this exprium_context.
+	  The map of variables in this exprium_context.
 	*/
-	exprium_constants_map constants;
+	exprium_variables_map variables;
 	/**
 	  The map of simple functions in this exprium_context.
 	*/
@@ -238,6 +240,10 @@ EXPRIUM_API double exprium_dist(double *values, size_t num_values);
   values[0] is BASE, and values[1] is X.
 */
 EXPRIUM_API double exprium_log(double *values, size_t num_values);
+/**
+  Performs floating-point modulus between two values.
+*/
+EXPRIUM_API double exprium_mod(double *values, size_t num_values);
 
 /**
   An exprium_simple_function is an evaluation function that takes
@@ -246,12 +252,12 @@ EXPRIUM_API double exprium_log(double *values, size_t num_values);
 typedef double (*exprium_simple_function) (double);
 
 /**
-  Defines a new constant and registers it for
+  Defines a new variable and registers it for
   the given context.
 
   @return 1 on success, 0 on failure.
 */
-EXPRIUM_API int exprium_define_constant(exprium_context *context, const char *name, double value);
+EXPRIUM_API int exprium_define_variable(exprium_context *context, const char *name, double value);
 /**
   Defines a new simple function and registers it for
   the given context.
