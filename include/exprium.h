@@ -302,8 +302,14 @@ EXPRIUM_API int exprium_define_advanced_function(exprium_context *context, const
   @note The resulting value will be placed into 'out_result'
   unless it is NULL.
 
+  @param context The Exprium context.
+  @param expr The expression.
+  @param data_type The data type of the value behind 'out_result.'
+  @param out_result A pointer to the variable that should hold
+  the result of the expression.
+
   @return 1 on success, 0 on failure.
 */
-EXPRIUM_API int exprium_eval(exprium_context *context, const char *expr, double *out_result);
+EXPRIUM_API int exprium_eval(exprium_context *context, const char *expr, exprium_data_type data_type, void *out_result);
 
 #endif // EXPRIUM_H

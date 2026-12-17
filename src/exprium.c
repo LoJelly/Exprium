@@ -721,17 +721,41 @@ static int parse_expression(exprium_context *context, const char **expr, double 
 
 	return 1;
 }
-int exprium_eval(exprium_context *context, const char *expr, double *out_result)
+int exprium_eval(exprium_context *context, const char *expr, exprium_data_type data_type, void *out_result)
 {
 	if(!context)
 		return 0;
 
-	// default to 0
-	if(out_result)
-		*out_result = 0.0;
+	// evaluate to a double first:
+	double result = 0.0;
+	if(!parse_expression(context, &expr, &result))
+		return 0;
 
-	if(parse_expression(context, &expr, out_result))
-		return 1;
+	// then convert to the specified type:
+	switch(data_type)
+	{
+		case EXPRIUM_CHAR:
+			*(char*) out_result = result;
+			break;
+		case EXPRIUM_BOOL:
+			*(bool*) out_result = result;
+			break;
+		case EXPRIUM_INT:
+			*(int*) out_result = result;
+			break;
+		case EXPRIUM_UINT:
+			*(unsigned int*) out_result = result;
+			break;
+		case EXPRIUM_FLOAT:
+			*(float*) out_result = result;
+			break;
+		case EXPRIUM_DOUBLE:
+			*(double*) out_result = result;
+			break;
+		default:
+			vl_log(context->logger, VL_ERROR, "Unknown data type: %d!\n", data_type);
+			return 0;
+	}
 
-	return 0;
+	return 1;
 }
