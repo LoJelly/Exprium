@@ -19,6 +19,15 @@
 #include "vibrant_logs.h"
 
 /**
+  The default buffer size in Exprium.
+*/
+#define EXPRIUM_BUF_SIZE 256
+/**
+  The maximum number of arguments a function can have.
+*/
+#define EXPRIUM_MAX_ARGS 16
+
+/**
   Determines the data type of a function or value.
 */
 typedef enum exprium_data_type
@@ -280,5 +289,15 @@ EXPRIUM_API int exprium_define_simple_function(exprium_context *context, const c
   @see exprium_define_simple_function()
 */
 EXPRIUM_API int exprium_define_advanced_function(exprium_context *context, const char *name, exprium_data_type return_type, size_t num_args, void *call);
+
+/**
+  Evaluates the given expression string.
+
+  @note The resulting value will be placed into 'out_result'
+  unless it is NULL.
+
+  @return 1 on success, 0 on failure.
+*/
+EXPRIUM_API int exprium_eval(exprium_context *context, const char *expr, double *out_result);
 
 #endif // EXPRIUM_H

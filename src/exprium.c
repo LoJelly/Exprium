@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <float.h>
+#include <ctype.h>
 #include "exprium.h"
 #include "dynamic_map_spellbook.h"
 
@@ -60,7 +61,7 @@ static int init_predefined_values(exprium_context *context)
 	// define simple functions
 	if(!exprium_define_simple_function(context, "factorial", exprium_factorial))
 		return 0;
-	if(!exprium_define_simple_function(context, "rads", exprium_to_rads))
+	if(!exprium_define_simple_function(context, "to_rads", exprium_to_rads))
 		return 0;
 	if(!exprium_define_simple_function(context, "sin", sin))
 		return 0;
@@ -310,4 +311,415 @@ int exprium_define_advanced_function(exprium_context *context, const char *name,
 	}
 
 	return 1;
+}
+
+static const char *find_ending_paren(const char *str)
+{
+	size_t depth = 0;
+
+	for(const char *p = str; *p; ++p)
+	{
+		if(*p == '(')
+			depth++;
+		else if(*p == ')')
+		{
+			depth--;
+
+			if(depth == 0)
+				return p + 1;
+		}
+	}
+
+	return NULL;
+}
+
+static char peek_char(const char **str)
+{
+	while(**str && isspace(**str))
+		(*str)++;
+	return **str;
+}
+static char get_char(const char **str)
+{
+	while(**str && isspace(**str))
+		(*str)++;
+	return *(*str)++;
+}
+static int parse_terms(exprium_context*, const char**, double*);
+static int parse_bitwise_ops(exprium_context *context, const char **expr, double *out_result)
+{
+	if(!parse_terms(context, expr, out_result))
+		return 0;
+
+	char peeked = peek_char(expr);
+	while(peeked == '|' || peeked == '&' || peeked == '^' || peeked == '<' || peeked == '>')
+	{
+		char op = get_char(expr);
+
+		char bitshift[3] = {0};
+		if(op == '<')
+			strcpy(bitshift, "<<");
+		else if(op == '>')
+			strcpy(bitshift, ">>");
+		size_t bs_len = strlen(bitshift);
+		if(bs_len > 0)
+			get_char(expr);
+
+		double next_val = 0.0;
+		if(!parse_terms(context, expr, &next_val))
+			return 0;
+
+		int i = (int) *out_result;
+		int next_val_i = (int) next_val;
+		if(bs_len > 0)
+		{
+			if(op == '<')
+				i <<= next_val_i;
+			else if(op == '>')
+				i >>= next_val_i;
+		}
+		else
+		{
+			if(op == '|')
+				i |= next_val_i;
+			else if(op == '&')
+				i &= next_val_i;
+			else if(op == '^')
+				i ^= next_val_i;
+		}
+
+		*out_result = i;
+
+		peeked = peek_char(expr);
+	}
+
+	return 1;
+}
+static int parse_expression(exprium_context*, const char**, double*);
+static int parse_factor(exprium_context *context, const char **expr, double *out_result)
+{
+	// TODO check for is_string(*expr)?
+
+	// first, find any wrapped expressions
+	char c = peek_char(expr);
+	if(c == '(')
+	{
+		char next = get_char(expr);
+
+		if(!parse_expression(context, expr, out_result))
+			return 0;
+
+		if(peek_char(expr) == ')')
+		{
+			get_char(expr);
+			return 1;
+		}
+		else
+			return 0;
+	}
+
+	// see if it's just a normal number
+	if(isdigit(c) || c == '-' || c == '.')
+	{
+		char *end = NULL;
+		double v = strtod(*expr, &end);
+		if(end == *expr)
+			return 0;
+		*expr = end;
+		*out_result = v;
+		return 1;
+	}
+
+	// see if user provided a function or constant
+	if(isalpha(c))
+	{
+		// copy the value the user typed (TODO use 256 or malloc?)
+		char value[EXPRIUM_BUF_SIZE] = {0};
+		size_t i = 0;
+		// copy all chars until a non-alpha char is found (excluding underscore)
+		while(**expr && (isalpha(**expr) || **expr == '_'))
+			value[i++] = *(*expr)++;
+		value[i] = '\0';
+
+		// now 'value' holds the exact function name or constant the user typed out, now it has to be matched
+
+		// TODO this is where snaky_strings tried to parse it as an attribute
+
+		// determine if it was a constant
+		for(size_t i = 0; i < context->constants.size; ++i)
+		{
+			if(strcmp(value, context->constants.keys[i]) == 0)
+			{
+				*out_result = context->constants.values[i];
+				return 1;
+			}
+		}
+
+		// determine if it was a simple function
+		for(size_t i = 0; i < context->simple_functions.size; ++i)
+		{
+			if(strcmp(value, context->simple_functions.keys[i]) == 0)
+			{
+				if(peek_char(expr) == '(')
+				{
+					char next = get_char(expr);
+
+					if(!parse_expression(context, expr, out_result))
+						return 0;
+
+					if(peek_char(expr) == ')')
+					{
+						get_char(expr);
+						exprium_simple_function fn = context->simple_functions.values[i].call;
+						*out_result = fn(*out_result);
+						return 1;
+					}
+					else
+					{
+						vl_log(context->logger, VL_ERROR, "Expected ')' after function: '%s'!\n", context->simple_functions.keys[i]);
+						return 0;
+					}
+				}
+				else
+				{
+					vl_log(context->logger, VL_ERROR, "Expected '(' after function: '%s'!\n", context->simple_functions.keys[i]);
+					return 0;
+				}
+			}
+		}
+
+		// determine if it was an advanced function
+		for(size_t i = 0; i < context->advanced_functions.size; ++i)
+		{
+			if(strcmp(value, context->advanced_functions.keys[i]) == 0)
+			{
+				if(peek_char(expr) == '(')
+				{
+					char next = get_char(expr);
+
+					if(!parse_expression(context, expr, out_result))
+						return 0;
+
+					if(peek_char(expr) == ')')
+					{
+						const char *start_paren = *expr;
+
+						char next = get_char(expr);
+
+						char fn_args[EXPRIUM_MAX_ARGS][EXPRIUM_BUF_SIZE] = {0};
+						size_t num_args = 0;
+
+						char fn_arg[EXPRIUM_BUF_SIZE] = {0};
+						size_t j = 0;
+
+						const char *end_paren = find_ending_paren(start_paren);
+						if(!end_paren)
+						{
+							vl_log(context->logger, VL_ERROR, "Expected matching ')' in string: '%s'!\n", start_paren);
+							return 0;
+						}
+
+						// move until the matching ')' is found
+						while(**expr && *expr != end_paren)
+						{
+							char next = peek_char(expr);
+
+							// when one arg ends, or the current expr is about to end, save the current arg
+							if(next == ',' || next == ')')
+							{
+								if(num_args >= EXPRIUM_MAX_ARGS)
+								{
+									vl_log(context->logger, VL_WARNING, "Max number of arguments reached!\n");
+									return 0;
+								}
+
+								fn_arg[j] = '\0';
+								strcpy(fn_args[num_args++], fn_arg);
+
+								j = 0;
+
+								// keep parsing args as long as the char was ','
+								if(next == ',')
+								{
+									(*expr)++;
+									continue;
+								}
+								// but if it was a ')', break loop
+								else if(next == ')')
+									break;
+							}
+
+							// otherwise add contents to current fn_arg buffer
+							fn_arg[j++] = *(*expr)++;
+						}
+
+						// when the matching ')' is found, collect all the args parsed thus far and evaluate
+						if(peek_char(expr) == ')')
+						{
+							// consume the ')'
+							get_char(expr);
+
+							exprium_function func_data = context->advanced_functions.values[i];
+
+							// make sure args match (unless num_args is 0)
+							if(num_args != 0 && num_args != func_data.num_args)
+							{
+								vl_log(context->logger, VL_ERROR, "The function '%s' expects %zu arguments but received %zu!\n", context->advanced_functions.keys[i], func_data.num_args, num_args);
+								return 0;
+							}
+
+							// convert fn_args to a const char* array
+							const char *fn_args_ptr[num_args];
+							for(size_t i = 0; i < num_args; ++i)
+								fn_args_ptr[i] = fn_args[i];
+
+							// now create a duplicate array holding the double equivalents of the string args
+							double doubles[num_args];
+							for(size_t i = 0; i < num_args; ++i)
+							{
+								if(!parse_expression(context, &fn_args_ptr[i], &doubles[i]))
+								{
+									vl_log(context->logger, VL_ERROR, "Failed to parse value: '%s'!\n", fn_args_ptr[i]);
+									return 0;
+								}
+							}
+
+							// determine function signature
+							switch(func_data.return_type)
+							{
+								case EXPRIUM_CHAR:
+								{
+									char (*fn_ptr) (double*, size_t) = func_data.call;
+									*out_result = fn_ptr(doubles, num_args);
+								}
+								case EXPRIUM_BOOL:
+								{
+									bool (*fn_ptr) (double*, size_t) = func_data.call;
+									*out_result = fn_ptr(doubles, num_args);
+								}
+								case EXPRIUM_INT:
+								{
+									int (*fn_ptr) (double*, size_t) = func_data.call;
+									*out_result = fn_ptr(doubles, num_args);
+								}
+								case EXPRIUM_UINT:
+								{
+									unsigned int (*fn_ptr) (double*, size_t) = func_data.call;
+									*out_result = fn_ptr(doubles, num_args);
+								}
+								case EXPRIUM_FLOAT:
+								{
+									float (*fn_ptr) (double*, size_t) = func_data.call;
+									*out_result = fn_ptr(doubles, num_args);
+								}
+								case EXPRIUM_DOUBLE:
+								{
+									double (*fn_ptr) (double*, size_t) = func_data.call;
+									*out_result = fn_ptr(doubles, num_args);
+								}
+								default:
+									vl_log(context->logger, VL_ERROR, "Invalid return type: %d!\n", func_data.return_type);
+									return 0;
+							}
+
+							return 1;
+						}
+						else
+						{
+							vl_log(context->logger, VL_ERROR, "Expected ')' after function: '%s'!\n", context->advanced_functions.keys[i]);
+							return 0;
+						}
+					}
+					else
+					{
+						vl_log(context->logger, VL_ERROR, "Expected ')' after function: '%s'!\n", context->advanced_functions.keys[i]);
+						return 0;
+					}
+				}
+				else
+				{
+					vl_log(context->logger, VL_ERROR, "Expected '(' after function: '%s'!\n", context->advanced_functions.keys[i]);
+					return 0;
+				}
+			}
+		}
+	}
+
+	return 0;
+}
+static int parse_terms(exprium_context *context, const char **expr, double *out_result)
+{
+	if(!parse_factor(context, expr, out_result))
+		return 0;
+
+	char peeked = peek_char(expr);
+	while(peeked == '*' || peeked == '/' || peeked == '%')
+	{
+		char op = get_char(expr);
+
+		double next_val = 0.0;
+		if(!parse_factor(context, expr, &next_val))
+			return 0;
+
+		if(op == '*')
+			*out_result *= next_val;
+		else if(op == '/')
+		{
+			if(next_val == 0)
+			{
+				vl_log(context->logger, VL_WARNING, "Cannot divide by 0!\n");
+				return 0;
+			}
+
+			*out_result /= next_val;
+		}
+		else if(op == '%')
+		{
+			int i = (int) *out_result;
+			i %= (int) next_val;
+			*out_result = i;
+		}
+
+		peeked = peek_char(expr);
+	}
+
+	return 1;
+}
+static int parse_expression(exprium_context *context, const char **expr, double *out_result)
+{
+	if(!parse_bitwise_ops(context, expr, out_result))
+		return 0;
+
+	// check for lowest precedence operators like '-' and '+'
+	char peeked = peek_char(expr);
+	while(peeked == '+' || peeked == '-')
+	{
+		char op = get_char(expr);
+
+		double next_val = 0.0;
+		if(!parse_bitwise_ops(context, expr, &next_val))
+			return 0;
+		if(op == '+')
+			*out_result += next_val;
+		else if(op == '-')
+			*out_result -= next_val;
+
+		peeked = peek_char(expr);
+	}
+
+	return 1;
+}
+int exprium_eval(exprium_context *context, const char *expr, double *out_result)
+{
+	if(!context)
+		return 0;
+
+	// default to 0
+	if(out_result)
+		*out_result = 0.0;
+
+	if(parse_expression(context, &expr, out_result))
+		return 1;
+
+	return 0;
 }
