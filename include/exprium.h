@@ -26,6 +26,10 @@
   The maximum number of arguments a function can have.
 */
 #define EXPRIUM_MAX_ARGS 16
+/**
+  The default size of graphs.
+*/
+#define EXPRIUM_GRAPH_SIZE 51
 
 /**
   Determines the data type of a function or value.
@@ -181,6 +185,81 @@ typedef struct exprium_context
 } exprium_context;
 
 /**
+  Represents a point on a graph.
+*/
+typedef struct exprium_point
+{
+	/**
+	  The point's x value.
+	*/
+	double x;
+	/**
+	  The point's y value.
+	*/
+	double y;
+} exprium_point;
+/**
+  An exprium_graph_info struct supplies information
+  about a graph and the points on that graph.
+
+  @see exprium_graph()
+*/
+typedef struct exprium_graph_info
+{
+	/**
+	  The equation used to create this graph.
+	*/
+	const char *equation;
+	/**
+	  The list of points in the graph.
+	*/
+	exprium_point *data;
+	/**
+	  The number of points on the graph.
+	*/
+	size_t size;
+	/**
+	  The number of bytes currently allocated
+	  in 'data'.
+	*/
+	size_t capacity;
+	/**
+	  The step value that was used when the
+	  graph was created.
+	*/
+	double step;
+	/**
+	  The start value in the graph.
+
+	  @see exprium_graph()
+	*/
+	double start;
+	/**
+	  The ending value in the graph.
+
+	  @see exprium_graph()
+	*/
+	double end;
+	/**
+	  Whether or not any allocation errors
+	  have occurred when reallocating
+	  the 'data' array.
+	*/
+	bool alloc_failure;
+} exprium_graph_info;
+
+/**
+  Contains the points on a graph in a char[][] array.
+*/
+typedef struct exprium_graph_points
+{
+	/**
+	  The grid.
+	*/
+	char grid[EXPRIUM_GRAPH_SIZE][EXPRIUM_GRAPH_SIZE];
+} exprium_graph_points;
+
+/**
   Creates a new instance of Exprium.
 
   @return A valid pointer on success, NULL
@@ -311,5 +390,48 @@ EXPRIUM_API int exprium_define_advanced_function(exprium_context *context, const
   @return 1 on success, 0 on failure.
 */
 EXPRIUM_API int exprium_eval(exprium_context *context, const char *expr, exprium_data_type data_type, void *out_result);
+
+/**
+  Parses an equation and evaluates a range of points
+  to create a graph.
+
+  The equation is expected to be in 'y = mx + b' format.
+
+  @note This function only provides information about the
+  graph and equation, it does not render the graph.
+
+  @important The 'graph' struct must already be initialized
+  with dynas_init(...). Additionally, this function will
+  define a variable called 'x' within the given exprium_context.
+
+  @param context The Exprium context.
+  @param equation The equation to graph.
+  @param var The variable in the equation.
+  In most cases, this will be "x."
+  @param start Where the graph starts (the first
+  value plugged into the equation).
+  @param end Where the graph ends (the last
+  value plugged into the equation).
+  @param step The difference between each
+  point on the graph. Smaller values result
+  in more points, and a more precise graph
+  when rendered, but it requires more memory.
+  Larger values result in less points, a less
+  precise graph when rendered, but it requires
+  less memory.
+  @param graph A pointer to an exprium_graph_info struct.
+  When a valid pointer is given, the struct will be populated
+  with the graph's data and information.
+
+  @return 1 on success, 0 on failure.
+*/
+EXPRIUM_API int exprium_graph(exprium_context *context, const char *equation, const char *var, double start, double end, double step, exprium_graph_info *graph);
+
+/**
+  Obtains the points from a graph and
+  inserts them into an exprium_graph_points
+  struct.
+*/
+EXPRIUM_API void exprium_get_graph_points(exprium_graph_info *graph, exprium_graph_points *out_points);
 
 #endif // EXPRIUM_H

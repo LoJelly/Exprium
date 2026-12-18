@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['logger_0',['logger',['../da/dfd/structexprium__context.html#ac754db7d13cf15df3c20018600df7beb',1,'exprium_context']]]
+  ['grid_0',['grid',['../d8/d69/structexprium__graph__points.html#a387b27f4ebf3b7d3c3a3c29899e98d01',1,'exprium_graph_points']]]
 ];

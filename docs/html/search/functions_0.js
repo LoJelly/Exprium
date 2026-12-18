@@ -10,10 +10,12 @@ var searchData=
   ['exprium_5fdist_7',['exprium_dist',['../d3/dd8/exprium_8h.html#a55700db707c94304c4fe4b71f7e149e9',1,'exprium.h']]],
   ['exprium_5feval_8',['exprium_eval',['../d3/dd8/exprium_8h.html#a00c3240d2f9c1c9512bb29a608638926',1,'exprium.h']]],
   ['exprium_5ffactorial_9',['exprium_factorial',['../d3/dd8/exprium_8h.html#a7c178f0da33bfd11dbe71ef7bce4fb21',1,'exprium.h']]],
-  ['exprium_5flog_10',['exprium_log',['../d3/dd8/exprium_8h.html#a59ec4e7fe7d460519a3ec20851f06377',1,'exprium.h']]],
-  ['exprium_5fmax_11',['exprium_max',['../d3/dd8/exprium_8h.html#a6c0e2f3ccbb2362d190f308357bfd78d',1,'exprium.h']]],
-  ['exprium_5fmin_12',['exprium_min',['../d3/dd8/exprium_8h.html#a5a79a807e95252dc43b39efd36599bae',1,'exprium.h']]],
-  ['exprium_5fmod_13',['exprium_mod',['../d3/dd8/exprium_8h.html#ae889cf308012d3b4e2295f7401a0b98d',1,'exprium.h']]],
-  ['exprium_5fpow_14',['exprium_pow',['../d3/dd8/exprium_8h.html#a9bd5506b0893f7d873a9e7e4509bf857',1,'exprium.h']]],
-  ['exprium_5fto_5frads_15',['exprium_to_rads',['../d3/dd8/exprium_8h.html#a26e994965d8abd629472efe8dc2fdaff',1,'exprium.h']]]
+  ['exprium_5fget_5fgraph_5fpoints_10',['exprium_get_graph_points',['../d3/dd8/exprium_8h.html#a3e67e7cc486cc1136d6fbb9c862e1ecf',1,'exprium.h']]],
+  ['exprium_5fgraph_11',['exprium_graph',['../d3/dd8/exprium_8h.html#a582a62e77ac8c2cff2530f036975cab2',1,'exprium.h']]],
+  ['exprium_5flog_12',['exprium_log',['../d3/dd8/exprium_8h.html#a59ec4e7fe7d460519a3ec20851f06377',1,'exprium.h']]],
+  ['exprium_5fmax_13',['exprium_max',['../d3/dd8/exprium_8h.html#a6c0e2f3ccbb2362d190f308357bfd78d',1,'exprium.h']]],
+  ['exprium_5fmin_14',['exprium_min',['../d3/dd8/exprium_8h.html#a5a79a807e95252dc43b39efd36599bae',1,'exprium.h']]],
+  ['exprium_5fmod_15',['exprium_mod',['../d3/dd8/exprium_8h.html#ae889cf308012d3b4e2295f7401a0b98d',1,'exprium.h']]],
+  ['exprium_5fpow_16',['exprium_pow',['../d3/dd8/exprium_8h.html#a9bd5506b0893f7d873a9e7e4509bf857',1,'exprium.h']]],
+  ['exprium_5fto_5frads_17',['exprium_to_rads',['../d3/dd8/exprium_8h.html#a26e994965d8abd629472efe8dc2fdaff',1,'exprium.h']]]
 ];

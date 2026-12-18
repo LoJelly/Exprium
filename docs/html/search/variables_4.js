@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['num_5fargs_0',['num_args',['../d8/db3/structexprium__function.html#a91d47aff4474964138513c3589cf46c7',1,'exprium_function']]]
+  ['grid_0',['grid',['../d8/d69/structexprium__graph__points.html#a387b27f4ebf3b7d3c3a3c29899e98d01',1,'exprium_graph_points']]]
 ];

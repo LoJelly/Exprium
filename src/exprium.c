@@ -1,9 +1,18 @@
 #define _USE_MATH_DEFINES
 
+#ifdef _WIN32
+	#include <windows.h>
+#else
+	#include <unistd.h>
+	#include <termios.h>
+	#include <sys/ioctl.h>
+#endif
+
 #include <math.h>
 #include <float.h>
 #include <ctype.h>
 #include "exprium.h"
+#include "dynamic_array_spellbook.h"
 #include "dynamic_map_spellbook.h"
 
 static int init_predefined_values(exprium_context *context)
@@ -341,7 +350,6 @@ static const char *find_ending_paren(const char *str)
 
 	return NULL;
 }
-
 static char peek_char(const char **str)
 {
 	while(**str && isspace(**str))
@@ -506,140 +514,136 @@ static int parse_factor(exprium_context *context, const char **expr, double *out
 			{
 				if(peek_char(expr) == '(')
 				{
+					const char *start_paren = *expr;
+
 					char next = get_char(expr);
 
-					if(!parse_expression(context, expr, out_result))
-						return 0;
+					char fn_args[EXPRIUM_MAX_ARGS][EXPRIUM_BUF_SIZE] = {0};
+					size_t num_args = 0;
 
+					char fn_arg[EXPRIUM_BUF_SIZE] = {0};
+					size_t j = 0;
+
+					const char *end_paren = find_ending_paren(start_paren);
+					if(!end_paren)
+					{
+						vl_log(context->logger, VL_ERROR, "Expected ')' after function: '%s'!\n", context->advanced_functions.keys[i]);
+						return 0;
+					}
+
+					while(**expr && *expr != end_paren)
+					{
+						char next = peek_char(expr);
+
+						// when the current function is ending or a new arg starts, save the current arg
+						if(*expr == end_paren - 1 || next == ',')
+						{
+							if(num_args >= EXPRIUM_MAX_ARGS)
+							{
+								vl_log(context->logger, VL_WARNING, "Max number of arguments reached in function call: '%s'!\n", context->advanced_functions.keys[i]);
+								break;
+							}
+
+							// save the argument
+							fn_arg[j] = '\0';
+							strcpy(fn_args[num_args++], fn_arg);
+
+							// reset j so the next argument can be built
+							j = 0;
+
+							// if next was ',' move to next char and continue
+							if(next == ',')
+							{
+								(*expr)++;
+								continue;
+							}
+							// else (*expr == end_paren - 1), break
+							else
+								break;
+						}
+
+						// otherwise, save the current char to the current arg
+						fn_arg[j++] = *(*expr)++;
+					}
+
+					// make sure the function ended
 					if(peek_char(expr) == ')')
 					{
-						const char *start_paren = *expr;
+						// consume the ')'
+						get_char(expr);
 
-						char next = get_char(expr);
+						// build the function data
+						exprium_function *function = &context->advanced_functions.values[i];
 
-						char fn_args[EXPRIUM_MAX_ARGS][EXPRIUM_BUF_SIZE] = {0};
-						size_t num_args = 0;
-
-						char fn_arg[EXPRIUM_BUF_SIZE] = {0};
-						size_t j = 0;
-
-						const char *end_paren = find_ending_paren(start_paren);
-						if(!end_paren)
+						// validate the number of args match
+						if(num_args != function->num_args)
 						{
-							vl_log(context->logger, VL_ERROR, "Expected matching ')' in string: '%s'!\n", start_paren);
+							vl_log(context->logger, VL_ERROR, "The function '%s' expects %zu arguments but received %zu!\n", context->advanced_functions.keys[i], function->num_args, num_args);
 							return 0;
 						}
 
-						// move until the matching ')' is found
-						while(**expr && *expr != end_paren)
+						// convert fn_args to a const char* array
+						const char *fn_args_ptr[num_args];
+
+						for(size_t i = 0; i < num_args; ++i)
+							fn_args_ptr[i] = fn_args[i];
+
+						// now create another array holding the double equivalents of the arguments
+						double doubles[num_args];
+						for(size_t i = 0; i < num_args; ++i)
 						{
-							char next = peek_char(expr);
-
-							// when one arg ends, or the current expr is about to end, save the current arg
-							if(next == ',' || next == ')')
+							if(!parse_expression(context, &fn_args_ptr[i], &doubles[i]))
 							{
-								if(num_args >= EXPRIUM_MAX_ARGS)
-								{
-									vl_log(context->logger, VL_WARNING, "Max number of arguments reached!\n");
-									return 0;
-								}
-
-								fn_arg[j] = '\0';
-								strcpy(fn_args[num_args++], fn_arg);
-
-								j = 0;
-
-								// keep parsing args as long as the char was ','
-								if(next == ',')
-								{
-									(*expr)++;
-									continue;
-								}
-								// but if it was a ')', break loop
-								else if(next == ')')
-									break;
-							}
-
-							// otherwise add contents to current fn_arg buffer
-							fn_arg[j++] = *(*expr)++;
-						}
-
-						// when the matching ')' is found, collect all the args parsed thus far and evaluate
-						if(peek_char(expr) == ')')
-						{
-							// consume the ')'
-							get_char(expr);
-
-							exprium_function func_data = context->advanced_functions.values[i];
-
-							// make sure args match (unless num_args is 0)
-							if(num_args != 0 && num_args != func_data.num_args)
-							{
-								vl_log(context->logger, VL_ERROR, "The function '%s' expects %zu arguments but received %zu!\n", context->advanced_functions.keys[i], func_data.num_args, num_args);
+								vl_log(context->logger, VL_ERROR, "Failed to parse value in expression: '%s'!\n", fn_args_ptr[i]);
 								return 0;
 							}
-
-							// convert fn_args to a const char* array
-							const char *fn_args_ptr[num_args];
-							for(size_t i = 0; i < num_args; ++i)
-								fn_args_ptr[i] = fn_args[i];
-
-							// now create a duplicate array holding the double equivalents of the string args
-							double doubles[num_args];
-							for(size_t i = 0; i < num_args; ++i)
-							{
-								if(!parse_expression(context, &fn_args_ptr[i], &doubles[i]))
-								{
-									vl_log(context->logger, VL_ERROR, "Failed to parse value: '%s'!\n", fn_args_ptr[i]);
-									return 0;
-								}
-							}
-
-							// determine function signature
-							switch(func_data.return_type)
-							{
-								case EXPRIUM_CHAR:
-								{
-									char (*fn_ptr) (double*, size_t) = func_data.call;
-									*out_result = fn_ptr(doubles, num_args);
-								}
-								case EXPRIUM_BOOL:
-								{
-									bool (*fn_ptr) (double*, size_t) = func_data.call;
-									*out_result = fn_ptr(doubles, num_args);
-								}
-								case EXPRIUM_INT:
-								{
-									int (*fn_ptr) (double*, size_t) = func_data.call;
-									*out_result = fn_ptr(doubles, num_args);
-								}
-								case EXPRIUM_UINT:
-								{
-									unsigned int (*fn_ptr) (double*, size_t) = func_data.call;
-									*out_result = fn_ptr(doubles, num_args);
-								}
-								case EXPRIUM_FLOAT:
-								{
-									float (*fn_ptr) (double*, size_t) = func_data.call;
-									*out_result = fn_ptr(doubles, num_args);
-								}
-								case EXPRIUM_DOUBLE:
-								{
-									double (*fn_ptr) (double*, size_t) = func_data.call;
-									*out_result = fn_ptr(doubles, num_args);
-								}
-								default:
-									vl_log(context->logger, VL_ERROR, "Invalid return type: %d!\n", func_data.return_type);
-									return 0;
-							}
-
-							return 1;
 						}
-						else
+
+						// build the function signature:
+						switch(function->return_type)
 						{
-							vl_log(context->logger, VL_ERROR, "Expected ')' after function: '%s'!\n", context->advanced_functions.keys[i]);
-							return 0;
+							case EXPRIUM_CHAR:
+							{
+								char (*fn_ptr) (double*, size_t) = function->call;
+								*out_result = fn_ptr(doubles, num_args);
+								break;
+							}
+							case EXPRIUM_BOOL:
+							{
+								bool (*fn_ptr) (double*, size_t) = function->call;
+								*out_result = fn_ptr(doubles, num_args);
+								break;
+							}
+							case EXPRIUM_INT:
+							{
+								int (*fn_ptr) (double*, size_t) = function->call;
+								*out_result = fn_ptr(doubles, num_args);
+								break;
+							}
+							case EXPRIUM_UINT:
+							{
+								unsigned int (*fn_ptr) (double*, size_t) = function->call;
+								*out_result = fn_ptr(doubles, num_args);
+								break;
+							}
+							case EXPRIUM_FLOAT:
+							{
+								float (*fn_ptr) (double*, size_t) = function->call;
+								*out_result = fn_ptr(doubles, num_args);
+								break;
+							}
+							case EXPRIUM_DOUBLE:
+							{
+								double (*fn_ptr) (double*, size_t) = function->call;
+								*out_result = fn_ptr(doubles, num_args);
+								break;
+							}
+							default:
+								vl_log(context->logger, VL_ERROR, "Unknown return type: %d!\n", function->return_type);
+								return 0;
 						}
+
+						return 1;
 					}
 					else
 					{
@@ -758,4 +762,111 @@ int exprium_eval(exprium_context *context, const char *expr, exprium_data_type d
 	}
 
 	return 1;
+}
+
+int exprium_graph(exprium_context *context, const char *equation, const char *var, double start, double end, double step, exprium_graph_info *graph)
+{
+	if(!context || !graph)
+		return 0;
+
+	graph->equation = equation;
+	graph->step = step;
+	graph->start = start;
+	graph->end = end;
+
+	double curr_value = start;
+	// keep looping until the end value is reached
+	while(curr_value <= end)
+	{
+		// the x value becomes curr_value
+		double x = curr_value;
+
+		// define the variable using 'var'
+		if(!exprium_define_variable(context, var, x))
+			return 0;
+
+		// the y value becomes the result of the equation when curr_value is plugged in:
+		double y = 0;
+		if(!exprium_eval(context, equation, EXPRIUM_DOUBLE, &y))
+			return 0;
+
+		// add point to graph
+		exprium_point point = { x, y };
+		dynas_add(graph, point);
+		if(graph->alloc_failure)
+		{
+			vl_log(context->logger, VL_ERROR, "Allocation error while graphing!\n");
+			return 0;
+		}
+
+		// move to next point using step value
+		curr_value += step;
+	}
+
+	return 1;
+}
+
+void exprium_get_graph_points(exprium_graph_info *graph, exprium_graph_points *out_points)
+{
+	if(!graph || !out_points)
+		return;
+
+	// populate 'grid' in out_points info:
+	memset(out_points->grid, ' ', sizeof(out_points->grid));
+
+	// origin is at center of grid:
+	int origin_x = EXPRIUM_GRAPH_SIZE / 2;
+	int origin_y = origin_x;
+
+	// add the vertical axis to the grid
+	for(int y = 0; y < EXPRIUM_GRAPH_SIZE; ++y)
+		out_points->grid[y][origin_x] = '|';
+
+	// add the horizontal axis to the grid
+	for(int x = 0; x < EXPRIUM_GRAPH_SIZE; ++x)
+		out_points->grid[origin_y][x] = '-';
+
+	// put a '+' at the origin
+	out_points->grid[origin_y][origin_x] = '+';
+
+	// figure out the max points
+	double max_abs_x = 0.0;
+	double max_abs_y = 0.0;
+	for(size_t i = 0; i < graph->size; ++i)
+	{
+		// get the point at i
+		exprium_point *point = &graph->data[i];
+
+		double ax = fabs(point->x);
+		double ay = fabs(point->y);
+
+		if(ax > max_abs_x)
+			max_abs_x = ax;
+		if(ay > max_abs_y)
+			max_abs_y = ay;
+	}
+
+	int half_w = (EXPRIUM_GRAPH_SIZE / 2) < (EXPRIUM_GRAPH_SIZE - 1 - (EXPRIUM_GRAPH_SIZE / 2)) ? (EXPRIUM_GRAPH_SIZE / 2) : (EXPRIUM_GRAPH_SIZE - 1 - (EXPRIUM_GRAPH_SIZE / 2));
+	int half_h = (EXPRIUM_GRAPH_SIZE / 2) < (EXPRIUM_GRAPH_SIZE - 1 - (EXPRIUM_GRAPH_SIZE / 2)) ? (EXPRIUM_GRAPH_SIZE / 2) : (EXPRIUM_GRAPH_SIZE - 1 - (EXPRIUM_GRAPH_SIZE / 2));
+
+	// calculate scale (while also preventing division by 0)
+	double scale_x = (max_abs_x > 0.0) ? (double) half_w / max_abs_x : 0.0;
+	double scale_y = (max_abs_y > 0.0) ? (double) half_h / max_abs_y : 0.0;
+
+	// print the points
+	for(size_t i = 0; i < graph->size; ++i)
+	{
+		// get the point at i
+		exprium_point *point = &graph->data[i];
+
+		int pt_x = (int) lround((double) origin_x + point->x * scale_x);
+		int pt_y = (int) lround((double) origin_y - point->y * scale_y);
+
+		if(pt_x >= 0 && pt_x < EXPRIUM_GRAPH_SIZE && pt_y >= 0 && pt_y < EXPRIUM_GRAPH_SIZE)
+			out_points->grid[pt_y][pt_x] = '*';
+	}
+
+	// null-terminate all strings
+	for(size_t y = 0; y < EXPRIUM_GRAPH_SIZE; ++y)
+		out_points->grid[y][EXPRIUM_GRAPH_SIZE - 1] = '\0';
 }
