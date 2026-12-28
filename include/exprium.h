@@ -41,6 +41,10 @@ typedef enum exprium_data_type
 	*/
 	EXPRIUM_CHAR,
 	/**
+	  The unsigned character type.
+	*/
+	EXPRIUM_UCHAR,
+	/**
 	  The boolean type.
 	*/
 	EXPRIUM_BOOL,

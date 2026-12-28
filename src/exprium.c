@@ -608,6 +608,12 @@ static int parse_factor(exprium_context *context, const char **expr, double *out
 								*out_result = fn_ptr(doubles, num_args);
 								break;
 							}
+							case EXPRIUM_UCHAR:
+							{
+								unsigned char (*fn_ptr) (double*, size_t) = function->call;
+								*out_result = fn_ptr(doubles, num_args);
+								break;
+							}
 							case EXPRIUM_BOOL:
 							{
 								bool (*fn_ptr) (double*, size_t) = function->call;
@@ -740,6 +746,9 @@ int exprium_eval(exprium_context *context, const char *expr, exprium_data_type d
 	{
 		case EXPRIUM_CHAR:
 			*(char*) out_result = result;
+			break;
+		case EXPRIUM_UCHAR:
+			*(unsigned char*) out_result = result;
 			break;
 		case EXPRIUM_BOOL:
 			*(bool*) out_result = result;
