@@ -455,14 +455,15 @@ static int parse_factor(exprium_context *context, const char **expr, double *out
 		// copy the value the user typed (TODO use 256 or malloc?)
 		char value[EXPRIUM_BUF_SIZE] = {0};
 		size_t i = 0;
-		// copy all chars until a non-alpha char is found (excluding underscore)
-		while(**expr && (isalpha(**expr) || **expr == '_'))
+		// copy all characters until a whitespace or valid symbol is found
+		while(**expr && i < sizeof(value) - 1 && !isspace(**expr) &&
+				**expr != '+' && **expr != '-' && **expr != '/' && **expr != '*' &&
+				**expr != '%' && **expr != '<' && **expr != '>' && **expr != '^' &&
+				**expr != '&' && **expr != '|' && **expr != '(' && **expr != ')')
 			value[i++] = *(*expr)++;
 		value[i] = '\0';
 
 		// now 'value' holds the exact function name or variable the user typed out, now it has to be matched
-
-		// TODO this is where snaky_strings tried to parse it as an attribute
 
 		// determine if it was a variable
 		for(size_t i = 0; i < context->variables.size; ++i)

@@ -23,6 +23,3 @@ endif()
 target_include_directories(exprium PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 target_link_libraries(exprium PUBLIC vibrant_logs dynamic_array_spellbook dynamic_map_spellbook)
-
-# testing lib | you can safely remove it:
-add_subdirectory(test)
